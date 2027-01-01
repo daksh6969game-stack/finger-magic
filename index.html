@@ -74,14 +74,45 @@ function neon(list,col,w){
   g.globalAlpha=.8; path(list,col,w*1.8);
   g.globalAlpha=1; path(list,'#fff',w*.5);
 }
-function bolt(a,b,col,jit,w){
-  const list=[a];
-  for(let i=1;i<8;i++){
-    const k=i/8, j=jit*Math.sin(k*Math.PI);
-    list.push({x:a.x+(b.x-a.x)*k+R(-j,j), y:a.y+(b.y-a.y)*k+R(-j,j)});
+// fractal bijli: shape har 55ms badalti hai, beech mein stable
+let now=0, boltId=0, strikes=[];
+let seed=1;
+const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+function fractal(a,b,disp,depth){
+  let list=[a,b];
+  for(let d=0;d<depth;d++){
+    const next=[list[0]];
+    for(let i=1;i<list.length;i++){
+      const p=list[i-1], q=list[i], dx=q.x-p.x, dy=q.y-p.y, len=Math.hypot(dx,dy)||1;
+      const off=(rnd()-.5)*disp;
+      next.push({x:(p.x+q.x)/2-dy/len*off, y:(p.y+q.y)/2+dx/len*off},q);
+    }
+    list=next; disp*=.55;
   }
-  list.push(b);
-  neon(list,col,w);
+  return list;
+}
+function strand(list,col,w){
+  g.globalAlpha=.10; path(list,col,w*9);
+  g.globalAlpha=.28; path(list,col,w*4);
+  g.globalAlpha=.75; path(list,col,w*1.8);
+  g.globalAlpha=1; path(list,'#eef6ff',w*.7);
+}
+function bolt(a,b,col,jit,w){
+  seed=(Math.floor(now/55)*7919+(++boltId)*104729)%2147483646+1;
+  rnd(); rnd();
+  const len=D(a,b), flick=.65+rnd()*.5;
+  if(w<=0||len<2) return;
+  const main=fractal(a,b,Math.max(jit,len*.38),6);
+  strand(main,col,w*flick);
+  // shakhayein: patli hoti hui, kabhi kabhi aage se phir tootti hain
+  for(let i=6;i<main.length-6;i+=7){
+    if(rnd()>.55) continue;
+    const s=main[i], ang=Math.atan2(b.y-a.y,b.x-a.x)+(rnd()<.5?-1:1)*(.4+rnd()*.7), l=len*(.18+rnd()*.3);
+    const br=fractal(s,{x:s.x+Math.cos(ang)*l,y:s.y+Math.sin(ang)*l},l*.4,4);
+    strand(br,col,w*.45*flick);
+    const k=br[8], a2=ang+(rnd()-.5)*1.6;
+    strand(fractal(k,{x:k.x+Math.cos(a2)*l*.45,y:k.y+Math.sin(a2)*l*.45},l*.2,3),col,w*.22);
+  }
 }
 
 function boomSound(){
@@ -102,6 +133,7 @@ function boomSound(){
 
 function boom(p,size){
   flash=1; shake=1; boomSound();
+  strikes.push({x:p.x,y:p.y,from:p.x+R(-c.width*.25,c.width*.25),life:1});
   navigator.vibrate?.(120);
   const u=c.width/540;
   for(let i=0;i<170;i++){
@@ -124,6 +156,7 @@ function detect(t){
 function draw(t){
   const dt=Math.min(3,(t-prevT)/16.7||1); prevT=t;
   const fresh=detect(t);
+  now=t; boltId=0;
   const W=c.width,H=c.height,u=W/540;
 
   // camera: poora frame, bina crop
@@ -152,7 +185,7 @@ function draw(t){
       if(last){
         const moved=D(pts[9],last[9])/size;
         const wiggle=TIP.reduce((s,i)=>s+Math.hypot(pts[i].x-pts[9].x-(last[i].x-last[9].x),pts[i].y-pts[9].y-(last[i].y-last[9].y)),0)/5/size;
-        if(moved>.6){ sparks=[]; rings=[]; trail=[]; laserUntil=0; fistAt=0; quietUntil=t+800; }
+        if(moved>.6){ sparks=[]; rings=[]; trail=[]; strikes=[]; laserUntil=0; fistAt=0; quietUntil=t+800; }
         else if(wiggle>.12 && moved<.25 && up.length>1) laserUntil=t+400;
       }
       last=pts;
@@ -179,6 +212,7 @@ function draw(t){
 
     if(t>quietUntil && open){
       glow(m.x,m.y,size*.8,'#7b2cff',.7);
+      glow(m.x,m.y,size*(3.5+R(0,.8)),'#4a7dff',.16+R(0,.12));
       for(const f of up){
         const tip=p[TIP[f]], base=p[TIP[f]-2], col=COL[f];
         bolt(m,tip,col,18*u,2.5*u);
@@ -195,6 +229,17 @@ function draw(t){
       if(up.length>1) bolt(p[TIP[up[0]]],p[TIP[up[up.length-1]]],'#48cfff',30*u,1.2*u);
     }
   }else{ smooth=last=null; fistAt=0; charge=Math.max(0,charge-.06*dt); }
+
+  // aasmaan se girne wali bijli
+  for(const s of strikes){
+    const a={x:s.from,y:-20}, f=Math.sin(s.life*22)>-.4?1:.25;
+    bolt(a,s,'#6aa8ff',60*u,7*u*s.life*f);
+    bolt(a,s,'#b44bff',90*u,2.5*u*s.life*f);
+    glow(s.x,s.y,220*u,'#6aa8ff',s.life*f);
+    g.fillStyle=`rgba(110,150,255,${.18*s.life*f})`; g.fillRect(0,0,W,H);
+    s.life-=.028*dt;
+  }
+  strikes=strikes.filter(s=>s.life>0);
 
   for(const s of trail){ glow(s.x,s.y,22*u*s.life,s.col,s.life*.6); s.life-=.07*dt; }
   trail=trail.filter(s=>s.life>0);
