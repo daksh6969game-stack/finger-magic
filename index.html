@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Finger Magic</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#190a33">
 <style>
 :root{color-scheme:dark}
 html,body{margin:0;height:100%;overflow:hidden;background:radial-gradient(circle at 50% 40%,#190a33,#030208 75%);color:#fff;font:15px system-ui,sans-serif}
@@ -27,6 +30,7 @@ h1{margin:0;font-size:46px;letter-spacing:2px;background:linear-gradient(90deg,#
 <h1>FINGER<br>MAGIC</h1>
 <p>✊ Mutthi, phir 🖐 kholo = BOOM<br>🤞 Do ungli jodo = Black hole<br>👉 Gun banao = Fire<br>Ungliyan hilao = Laser</p>
 <button id="go">Start camera</button>
+<button id="install" class="glass" style="display:none;color:#fff;font:600 15px system-ui;border-radius:99px;padding:12px 24px">📲 App install karo</button>
 </div>
 <div id="top"><p id="msg" class="glass">Ready</p></div>
 <div id="bottom">
@@ -373,6 +377,11 @@ function draw(t){
   flash=Math.max(0,flash-.04*dt); shake=Math.max(0,shake-.025*dt);
   requestAnimationFrame(draw);
 }
+
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+let ask;
+addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); ask=e; $('install').style.display='block'; });
+$('install').onclick=()=>{ ask?.prompt(); $('install').style.display='none'; };
 
 $('go').onclick=async()=>{
   $('go').disabled=true;
