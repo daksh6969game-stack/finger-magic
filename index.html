@@ -25,7 +25,7 @@ h1{margin:0;font-size:46px;letter-spacing:2px;background:linear-gradient(90deg,#
 <canvas id="c"></canvas>
 <div id="start">
 <h1>FINGER<br>MAGIC</h1>
-<p>Mutthi band karo = charge<br>Achanak kholo = BOOM<br>Ungliyan hilao = laser</p>
+<p>✊ Mutthi, phir 🖐 kholo = BOOM<br>🤏 Angutha + ungli jodo = Black hole<br>👉 Gun banao = Fire<br>Ungliyan hilao = Laser</p>
 <button id="go">Start camera</button>
 </div>
 <div id="top"><p id="msg" class="glass">Ready</p></div>
@@ -131,16 +131,77 @@ function boomSound(){
   s.connect(f); f.connect(ng); ng.connect(out); s.start(t);
 }
 
+// dheera boom: pehle gola banta hai, phir aaram se phat-ta hai
+let bloom=null, hole=null, pinching=false, fistStart=0, gunSince=0, lastShot=0, shots=[];
+function zap(){
+  if(!audio) return;
+  const t=audio.currentTime, o=audio.createOscillator(), a=audio.createGain();
+  o.type='sawtooth'; o.frequency.setValueAtTime(900,t); o.frequency.exponentialRampToValueAtTime(60,t+.22);
+  a.gain.setValueAtTime(.25,t); a.gain.exponentialRampToValueAtTime(.001,t+.25);
+  o.connect(a); a.connect(out); o.start(t); o.stop(t+.26);
+}
+function burst(x,y,n,max){
+  const u=c.width/540;
+  for(let i=0;i<n;i++){
+    const a=R(0,Math.PI*2), sp=R(1,max)*u;
+    sparks.push({x,y,dx:Math.cos(a)*sp,dy:Math.sin(a)*sp,life:1,fade:R(.02,.05),col:COL[i%5],w:R(2,4)*u});
+  }
+}
+function drawBloom(t,u){
+  const k=(t-bloom.t0)/1100, e=k*k*(3-2*k), {x,y,size}=bloom, r=size*(.3+e*.9);
+  glow(x,y,r*2.4,'#7b2cff',.8); glow(x,y,r*1.2,'#48cfff'); glow(x,y,r*.5,'#ffffff',e);
+  for(let i=0;i<6;i++){
+    const a=t/420+i*Math.PI/3, d=size*(2.6-1.9*e);
+    bolt({x:x+Math.cos(a)*d,y:y+Math.sin(a)*d},{x,y},COL[i%5],20*u,(1+2*e)*u);
+  }
+  g.globalAlpha=e; g.strokeStyle='#cfe8ff'; g.lineWidth=3*u;
+  g.beginPath(); g.arc(x,y,size*(3-2.2*e),0,Math.PI*2); g.stroke(); g.globalAlpha=1;
+  if(k>=1){ boom(bloom,size); bloom=null; }
+}
+function drawHole(t,u){
+  const {x,y,size,s:k}=hole, r=size*.75*k*k*(3-2*k);
+  if(r<2) return;
+  g.globalCompositeOperation='lighter';
+  glow(x,y,r*3.2,'#6a2cff',.7*k);
+  // andar ghoomti hui bijli
+  for(let i=0;i<6;i++){
+    const a=t/500+i*Math.PI/3;
+    bolt({x:x+Math.cos(a)*r*2.5,y:y+Math.sin(a)*r*2.5},{x:x+Math.cos(a+1.3)*r,y:y+Math.sin(a+1.3)*r},COL[i%2],10*u,1.6*u*k);
+  }
+  for(let i=0;i<36;i++){
+    const q=(t/1600+i/36)%1, a=i*2.4+q*5+t/700, d=r*(2.8-1.8*q);
+    glow(x+Math.cos(a)*d,y+Math.sin(a)*d*.75,(4+q*6)*u,COL[i%5],q*k);
+  }
+  const disk=(from,to)=>{
+    for(let i=0;i<5;i++){
+      g.strokeStyle=['#ffffff','#ffd23a','#ff7a3a','#b44bff','#2f8bff'][i];
+      g.globalAlpha=(.9-i*.13)*k; g.lineWidth=(7-i)*u;
+      g.beginPath(); g.ellipse(x,y,r*(1.35+i*.22),r*(.35+i*.07),-.25,from,to); g.stroke();
+    }
+    g.globalAlpha=1;
+  };
+  disk(Math.PI,Math.PI*2);
+  g.globalCompositeOperation='source-over';
+  g.fillStyle='#000'; g.beginPath(); g.arc(x,y,r,0,Math.PI*2); g.fill();
+  g.globalCompositeOperation='lighter';
+  for(const [w,al] of [[14,.15],[7,.4],[2.5,1]]){
+    g.strokeStyle=al<1?'#a66bff':'#ffffff'; g.globalAlpha=al*k; g.lineWidth=w*u;
+    g.beginPath(); g.arc(x,y,r,0,Math.PI*2); g.stroke();
+  }
+  g.globalAlpha=1;
+  disk(0,Math.PI);
+}
+
 function boom(p,size){
-  flash=1; shake=1; boomSound();
+  flash=.65; shake=.6; boomSound();
   strikes.push({x:p.x,y:p.y,from:p.x+R(-c.width*.25,c.width*.25),life:1});
   navigator.vibrate?.(120);
   const u=c.width/540;
-  for(let i=0;i<170;i++){
-    const a=R(0,Math.PI*2), sp=R(3,30)*u;
-    sparks.push({x:p.x,y:p.y,dx:Math.cos(a)*sp,dy:Math.sin(a)*sp,life:1,fade:R(.012,.035),col:COL[i%5],w:R(2,6)*u});
+  for(let i=0;i<150;i++){
+    const a=R(0,Math.PI*2), sp=R(2,17)*u;
+    sparks.push({x:p.x,y:p.y,dx:Math.cos(a)*sp,dy:Math.sin(a)*sp,life:1,fade:R(.006,.016),col:COL[i%5],w:R(2,6)*u});
   }
-  [0,1,2].forEach(i=>rings.push({x:p.x,y:p.y,r:size*(.3+i*.25),speed:(34-i*8)*u,life:1,col:['#ffffff','#2f8bff','#b44bff'][i]}));
+  [0,1,2].forEach(i=>rings.push({x:p.x,y:p.y,r:size*(.3+i*.25),speed:(15-i*3.5)*u,life:1,col:['#ffffff','#2f8bff','#b44bff'][i]}));
 }
 
 function detect(t){
@@ -181,21 +242,45 @@ function draw(t){
     const up=[0,1,2,3,4].filter(f=>f?D(pts[TIP[f]],pts[0])>D(pts[TIP[f]-2],pts[0])*1.15:D(pts[4],pts[17])>D(pts[3],pts[17])*1.15);
     const open=up.filter(f=>f).length;
 
+    const pr=D(pts[4],pts[8])/size;
+    pinching=D(pts[8],pts[0])>size*1.15 && pr<(pinching?.45:.28);
+    const gun=!pinching && up.includes(1) && !up.includes(2) && !up.includes(3) && !up.includes(4);
+    if(!gun) gunSince=0; else if(!gunSince) gunSince=t;
+
+    if(pinching){
+      const x=(p[4].x+p[8].x)/2, y=(p[4].y+p[8].y)/2, hy=Math.max(size,y-size*1.6);
+      if(!hole) hole={x,y:hy,size,s:0};
+      hole.x+=(x-hole.x)*.12*dt; hole.y+=(hy-hole.y)*.12*dt; hole.size=size;
+      hole.s=Math.min(1,hole.s+.018*dt);
+      for(const i of [4,8]) bolt(p[i],hole,i===4?'#b44bff':'#2f8bff',25*u,3*u);
+      glow(x,y,40*u,'#ffffff');
+    }
+    if(gun && t-gunSince>300 && t-lastShot>650){
+      lastShot=t;
+      const len=D(p[5],p[8])||1, dx=(p[8].x-p[5].x)/len, dy=(p[8].y-p[5].y)/len;
+      shots.push({x:p[8].x,y:p[8].y,dx,dy,age:0});
+      burst(p[8].x,p[8].y,24,9); shake=Math.max(shake,.25); zap();
+    }
+    if(gun){ const f=Math.min(1,(t-lastShot)/650); glow(p[8].x,p[8].y,(20+35*f)*u,'#48cfff'); glow(p[8].x,p[8].y,12*u*f,'#ffffff'); }
+
     if(fresh){
       if(last){
         const moved=D(pts[9],last[9])/size;
         const wiggle=TIP.reduce((s,i)=>s+Math.hypot(pts[i].x-pts[9].x-(last[i].x-last[9].x),pts[i].y-pts[9].y-(last[i].y-last[9].y)),0)/5/size;
-        if(moved>.6){ sparks=[]; rings=[]; trail=[]; strikes=[]; laserUntil=0; fistAt=0; quietUntil=t+800; }
-        else if(wiggle>.12 && moved<.25 && up.length>1) laserUntil=t+400;
+        if(moved>.6){ sparks=[]; rings=[]; trail=[]; strikes=[]; shots=[]; bloom=hole=null; laserUntil=0; fistAt=fistStart=0; quietUntil=t+800; }
+        else if(wiggle>.12 && moved<.25 && up.length>1 && !gun && !pinching) laserUntil=t+400;
       }
       last=pts;
-      if(open===0) fistAt=t;
-      else if(open>=4 && fistAt){
-        if(t-fistAt<1000) boom(m,size);
-        fistAt=0;
+      if(open===0 && !pinching){ if(!fistStart) fistStart=t; if(t-fistStart>350) fistAt=t; }
+      else{
+        fistStart=0;
+        if(open>=4 && fistAt){
+          if(t-fistAt<1000 && !bloom) bloom={x:m.x,y:m.y,size,t0:t};
+          fistAt=0;
+        }
       }
     }
-    charge=open===0?Math.min(1,charge+.025*dt):Math.max(0,charge-.06*dt);
+    charge=open===0&&!pinching?Math.min(1,charge+.025*dt):Math.max(0,charge-.06*dt);
 
     // charge: energy andar khinchti hai
     if(charge>0){
@@ -210,7 +295,7 @@ function draw(t){
       bolt(m,{x:m.x+R(-r,r)*1.5,y:m.y+R(-r,r)*1.5},'#48cfff',20*u,2*u*charge);
     }
 
-    if(t>quietUntil && open){
+    if(t>quietUntil && open && !pinching && !gun){
       glow(m.x,m.y,size*.8,'#7b2cff',.7);
       glow(m.x,m.y,size*(3.5+R(0,.8)),'#4a7dff',.16+R(0,.12));
       for(const f of up){
@@ -228,7 +313,22 @@ function draw(t){
       }
       if(up.length>1) bolt(p[TIP[up[0]]],p[TIP[up[up.length-1]]],'#48cfff',30*u,1.2*u);
     }
-  }else{ smooth=last=null; fistAt=0; charge=Math.max(0,charge-.06*dt); }
+  }else{ smooth=last=null; pinching=false; gunSince=0; fistAt=fistStart=0; charge=Math.max(0,charge-.06*dt); }
+
+  if(bloom) drawBloom(t,u);
+  if(hole){
+    if(!pinching) hole.s-=.025*dt;
+    if(hole.s<=0){ burst(hole.x,hole.y,50,10); hole=null; }
+    else drawHole(t,u);
+  }
+  for(const q of shots){
+    q.age+=dt; q.x+=q.dx*22*u*dt; q.y+=q.dy*22*u*dt;
+    const tail={x:q.x-q.dx*130*u,y:q.y-q.dy*130*u};
+    bolt(tail,q,'#48cfff',30*u,5*u);
+    glow(q.x,q.y,60*u,'#2f8bff'); glow(q.x,q.y,20*u,'#ffffff');
+    if(q.x<0||q.x>W||q.y<0||q.y>H||q.age>45){ burst(q.x-q.dx*30*u,q.y-q.dy*30*u,40,12); q.dead=true; }
+  }
+  shots=shots.filter(q=>!q.dead);
 
   // aasmaan se girne wali bijli
   for(const s of strikes){
@@ -237,7 +337,7 @@ function draw(t){
     bolt(a,s,'#b44bff',90*u,2.5*u*s.life*f);
     glow(s.x,s.y,220*u,'#6aa8ff',s.life*f);
     g.fillStyle=`rgba(110,150,255,${.18*s.life*f})`; g.fillRect(0,0,W,H);
-    s.life-=.028*dt;
+    s.life-=.016*dt;
   }
   strikes=strikes.filter(s=>s.life>0);
 
@@ -257,12 +357,12 @@ function draw(t){
     g.globalAlpha=r.life; g.strokeStyle=r.col; g.lineWidth=16*u*r.life+1;
     g.beginPath(); g.arc(r.x,r.y,r.r,0,Math.PI*2); g.stroke();
     g.globalAlpha=1;
-    r.r+=r.speed*dt; r.life-=.035*dt;
+    r.r+=r.speed*dt; r.life-=.015*dt;
   }
   rings=rings.filter(r=>r.life>0);
 
   if(flash>0){ g.fillStyle=`rgba(225,210,255,${flash*.85})`; g.fillRect(0,0,W,H); }
-  flash=Math.max(0,flash-.09*dt); shake=Math.max(0,shake-.035*dt);
+  flash=Math.max(0,flash-.04*dt); shake=Math.max(0,shake-.025*dt);
   requestAnimationFrame(draw);
 }
 
@@ -285,7 +385,7 @@ $('go').onclick=async()=>{
     vignette.addColorStop(0,'rgba(0,0,0,0)'); vignette.addColorStop(1,'rgba(0,0,0,.75)');
     $('start').style.display='none';
     $('bottom').style.display='flex';
-    $('msg').textContent='✊ Charge  •  🖐 Boom  •  Ungli hilao: Laser';
+    $('msg').textContent='✊➜🖐 Boom  •  🤏 Black hole  •  👉 Fire';
     requestAnimationFrame(draw);
   }catch(e){
     $('go').disabled=false;
