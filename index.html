@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Finger energy effect</title>
+<style>
+:root{color-scheme:dark}
+html,body{margin:0;height:100%;background:#000;color:#fff;font:16px system-ui,sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}
+#bar{position:fixed;left:0;right:0;top:0;padding:calc(12px + env(safe-area-inset-top)) 16px 12px;text-align:center}
+#msg{margin:0 0 10px;text-shadow:0 1px 4px #000}
+button{font:inherit;font-weight:600;border:0;border-radius:99px;padding:12px 22px;margin:4px;background:#a44bff;color:#fff}
+#rec{display:none;background:#e5304f}
+a{color:#fff}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="bar">
+<p id="msg">Start dabao, phir ek haath dikhao</p>
+<button id="go">Start camera</button>
+<button id="rec">Record</button>
+</div>
+<script type="module">
+import {FilesetResolver,HandLandmarker} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+
+const $=id=>document.getElementById(id), c=$('c'), g=c.getContext('2d'), v=document.createElement('video');
+v.playsInline=true; v.muted=true;
+let tracker, hands=[], lastTime=-1, frame=0, blast=0, cooling=0, recorder;
+
+$('go').onclick=async()=>{
+  $('go').disabled=true;
+  $('msg').textContent='Load ho raha hai...';
+  try{
+    v.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:360},height:{ideal:640},frameRate:{ideal:24}}});
+    await v.play();
+    const files=await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+    tracker=await HandLandmarker.createFromOptions(files,{
+      baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",delegate:'GPU'},
+      runningMode:'VIDEO',numHands:1});
+    c.width=540; c.height=Math.round(540*innerHeight/innerWidth);
+    $('go').style.display='none';
+    $('rec').style.display='inline-block';
+    $('msg').textContent='Muthi kholo: blast. Ungli hilao: laser. Haath hilao: clear';
+    requestAnimationFrame(draw);
+  }catch(e){
+    $('go').disabled=false;
+    $('msg').textContent='Camera ya model load nahi hua: '+e.message;
+  }
+};
+
+const COL=['#b040ff','#2080ff','#20ff60','#ffe020','#ff2040']; // angutha se chhoti ungli
+const TIP=[4,8,12,16,20];
+let pts=null, last=null, sparks=[], fist=0, laser=0, quiet=0, ball=null;
+
+function line(a,b,col,w){
+  g.strokeStyle=col; g.lineWidth=w; g.beginPath(); g.moveTo(a.x,a.y); g.lineTo(b.x,b.y); g.stroke();
+}
+function bolt(a,b,col){
+  g.strokeStyle=col; g.lineWidth=4; g.beginPath(); g.moveTo(a.x,a.y);
+  for(let i=1;i<6;i++){
+    const k=i/6;
+    g.lineTo(a.x+(b.x-a.x)*k+(Math.random()-.5)*30, a.y+(b.y-a.y)*k+(Math.random()-.5)*30);
+  }
+  g.lineTo(b.x,b.y); g.stroke();
+}
+function dot(p,r,col){
+  g.globalAlpha=.35; g.fillStyle=col; g.beginPath(); g.arc(p.x,p.y,r*2,0,7); g.fill();
+  g.globalAlpha=1; g.beginPath(); g.arc(p.x,p.y,r,0,7); g.fill();
+  g.fillStyle='#fff'; g.beginPath(); g.arc(p.x,p.y,r*.4,0,7); g.fill();
+}
+const D=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+
+function draw(t){
+  const W=c.width,H=c.height, vw=v.videoWidth, vh=v.videoHeight;
+  const k=Math.max(W/vw,H/vh), dw=vw*k, dh=vh*k, ox=(W-dw)/2, oy=(H-dh)/2;
+  let fresh=false;
+  if(v.currentTime!==lastTime && (frame++%2===0)){
+    lastTime=v.currentTime; fresh=true;
+    try{
+      const h=tracker.detectForVideo(v,performance.now()).landmarks[0];
+      pts=h?h.map(l=>({x:ox+(1-l.x)*dw,y:oy+l.y*dh})):null;
+    }catch(e){ $('msg').textContent='Error: '+e.message; }
+  }
+  g.globalCompositeOperation='source-over';
+  g.save(); g.translate(W,0); g.scale(-1,1); g.drawImage(v,ox,oy,dw,dh); g.restore();
+  g.globalCompositeOperation='lighter';
+
+  if(pts){
+    const p=pts, m=p[9], size=D(p[0],m);
+    const up=[0,1,2,3,4].filter(f=>f?D(p[TIP[f]],p[0])>D(p[TIP[f]-2],p[0])*1.15:D(p[4],p[17])>D(p[3],p[17])*1.15);
+    if(fresh){
+      if(last){
+        const moved=D(m,last[9])/size;
+        // ungliyon ki hathheli ke hisaab se harkat
+        const wiggle=TIP.reduce((sum,i)=>sum+Math.hypot(p[i].x-m.x-(last[i].x-last[9].x),p[i].y-m.y-(last[i].y-last[9].y)),0)/5/size;
+        if(moved>.6){ sparks=[]; ball=null; laser=0; fist=0; quiet=t+800; }
+        else if(wiggle>.12 && moved<.25 && up.length>1) laser=t+400;
+      }
+      last=p;
+      if(up.filter(f=>f).length===0) fist=t;
+      else if(up.length>=4 && fist && t-fist<1000){ ball={x:m.x,y:m.y,s:0}; fist=0; }
+    }
+    if(t>quiet){
+      for(const f of up){
+        const tip=p[TIP[f]], base=p[TIP[f]-2];
+        dot(tip,12,COL[f]);
+        bolt(m,tip,COL[f]);
+        if(t<laser){
+          const end={x:tip.x+(tip.x-base.x)*12,y:tip.y+(tip.y-base.y)*12};
+          line(tip,end,COL[f],10); line(tip,end,'#fff',3);
+        }
+      }
+    }
+  }else{ last=null; fist=0; }
+
+  if(ball){ // gola aage aata hai, phir phat-ta hai
+    ball.s+=.05;
+    const q={x:ball.x+(W/2-ball.x)*ball.s,y:ball.y+(H/2-ball.y)*ball.s};
+    COL.forEach((col,i)=>{
+      const a=t/100+i*1.26, r=20+ball.s*110;
+      dot({x:q.x+Math.cos(a)*r*.6,y:q.y+Math.sin(a)*r*.6},r*.35,col);
+    });
+    if(ball.s>=1){
+      for(let i=0;i<80;i++){
+        const a=Math.random()*6.3, sp=8+Math.random()*22;
+        sparks.push({x:q.x,y:q.y,dx:Math.cos(a)*sp,dy:Math.sin(a)*sp,life:1,col:COL[i%5]});
+      }
+      ball=null;
+    }
+  }
+  for(const s of sparks){
+    line(s,{x:s.x-s.dx*2,y:s.y-s.dy*2},s.col,5);
+    s.x+=s.dx; s.y+=s.dy; s.life-=.035;
+  }
+  sparks=sparks.filter(s=>s.life>0);
+  requestAnimationFrame(draw);
+}
+
+$('rec').onclick=()=>{
+  if(recorder?.state==='recording'){recorder.stop(); return;}
+  const chunks=[];
+  recorder=new MediaRecorder(c.captureStream(30));
+  recorder.ondataavailable=e=>chunks.push(e.data);
+  recorder.onstop=()=>{
+    const type=recorder.mimeType, a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob(chunks,{type}));
+    a.download='effect.'+(type.includes('mp4')?'mp4':'webm');
+    a.textContent='Video save karo';
+    $('msg').replaceChildren(a);
+    $('rec').textContent='Record';
+  };
+  recorder.start();
+  $('rec').textContent='Stop';
+};
+</script>
+</body>
+</html>
