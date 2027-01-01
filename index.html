@@ -25,7 +25,7 @@ h1{margin:0;font-size:46px;letter-spacing:2px;background:linear-gradient(90deg,#
 <canvas id="c"></canvas>
 <div id="start">
 <h1>FINGER<br>MAGIC</h1>
-<p>✊ Mutthi, phir 🖐 kholo = BOOM<br>🤏 Angutha + ungli jodo = Black hole<br>👉 Gun banao = Fire<br>Ungliyan hilao = Laser</p>
+<p>✊ Mutthi, phir 🖐 kholo = BOOM<br>🤞 Do ungli jodo = Black hole<br>👉 Gun banao = Fire<br>Ungliyan hilao = Laser</p>
 <button id="go">Start camera</button>
 </div>
 <div id="top"><p id="msg" class="glass">Ready</p></div>
@@ -98,7 +98,7 @@ function strand(list,col,w){
   g.globalAlpha=1; path(list,'#eef6ff',w*.7);
 }
 function bolt(a,b,col,jit,w){
-  seed=(Math.floor(now/55)*7919+(++boltId)*104729)%2147483646+1;
+  seed=(Math.floor(now/90)*7919+(++boltId)*104729)%2147483646+1;
   rnd(); rnd();
   const len=D(a,b), flick=.65+rnd()*.5;
   if(w<=0||len<2) return;
@@ -148,7 +148,7 @@ function burst(x,y,n,max){
   }
 }
 function drawBloom(t,u){
-  const k=(t-bloom.t0)/1100, e=k*k*(3-2*k), {x,y,size}=bloom, r=size*(.3+e*.9);
+  const k=(t-bloom.t0)/1900, e=k*k*(3-2*k), {x,y,size}=bloom, r=size*(.3+e*.9);
   glow(x,y,r*2.4,'#7b2cff',.8); glow(x,y,r*1.2,'#48cfff'); glow(x,y,r*.5,'#ffffff',e);
   for(let i=0;i<6;i++){
     const a=t/420+i*Math.PI/3, d=size*(2.6-1.9*e);
@@ -165,11 +165,11 @@ function drawHole(t,u){
   glow(x,y,r*3.2,'#6a2cff',.7*k);
   // andar ghoomti hui bijli
   for(let i=0;i<6;i++){
-    const a=t/500+i*Math.PI/3;
+    const a=t/900+i*Math.PI/3;
     bolt({x:x+Math.cos(a)*r*2.5,y:y+Math.sin(a)*r*2.5},{x:x+Math.cos(a+1.3)*r,y:y+Math.sin(a+1.3)*r},COL[i%2],10*u,1.6*u*k);
   }
   for(let i=0;i<36;i++){
-    const q=(t/1600+i/36)%1, a=i*2.4+q*5+t/700, d=r*(2.8-1.8*q);
+    const q=(t/2800+i/36)%1, a=i*2.4+q*5+t/1200, d=r*(2.8-1.8*q);
     glow(x+Math.cos(a)*d,y+Math.sin(a)*d*.75,(4+q*6)*u,COL[i%5],q*k);
   }
   const disk=(from,to)=>{
@@ -215,7 +215,7 @@ function detect(t){
 }
 
 function draw(t){
-  const dt=Math.min(3,(t-prevT)/16.7||1); prevT=t;
+  const dt=Math.min(3,(t-prevT)/16.7||1)*.65; prevT=t;
   const fresh=detect(t);
   now=t; boltId=0;
   const W=c.width,H=c.height,u=W/540;
@@ -243,25 +243,33 @@ function draw(t){
     const open=up.filter(f=>f).length;
 
     const pr=D(pts[4],pts[8])/size;
-    pinching=D(pts[8],pts[0])>size*1.15 && pr<(pinching?.45:.28);
+    const two=up.includes(1)&&up.includes(2)&&!up.includes(3)&&!up.includes(4) && D(pts[8],pts[12])/size<(pinching?.42:.3);
+    const pin=!two && D(pts[8],pts[0])>size*1.15 && pr<(pinching?.45:.28);
+    pinching=two||pin;
     const gun=!pinching && up.includes(1) && !up.includes(2) && !up.includes(3) && !up.includes(4);
     if(!gun) gunSince=0; else if(!gunSince) gunSince=t;
 
     if(pinching){
-      const x=(p[4].x+p[8].x)/2, y=(p[4].y+p[8].y)/2, hy=Math.max(size,y-size*1.6);
-      if(!hole) hole={x,y:hy,size,s:0};
-      hole.x+=(x-hole.x)*.12*dt; hole.y+=(hy-hole.y)*.12*dt; hole.size=size;
-      hole.s=Math.min(1,hole.s+.018*dt);
-      for(const i of [4,8]) bolt(p[i],hole,i===4?'#b44bff':'#2f8bff',25*u,3*u);
+      const A=two?8:4, B=two?12:8;
+      const x=(p[A].x+p[B].x)/2, y=(p[A].y+p[B].y)/2;
+      if(!hole) hole={x,y,size,s:0,rise:0};
+      hole.rise=Math.min(1,hole.rise+.012*dt);
+      const e=hole.rise*hole.rise*(3-2*hole.rise);
+      // ungliyon se nikal ke upar udta hai
+      hole.x+=(x+(c.width/2-x)*e*.5-hole.x)*.2*dt;
+      hole.y+=(y+(c.height*.2-y)*e-hole.y)*.2*dt;
+      hole.size=size; hole.s=Math.min(1,hole.s+.011*dt);
+      bolt(p[A],hole,'#b44bff',25*u,3*u); bolt(p[B],hole,'#2f8bff',25*u,3*u);
       glow(x,y,40*u,'#ffffff');
+      if(Math.random()<.5) trail.push({x:hole.x+R(-20,20)*u,y:hole.y+R(0,40)*u,life:1,col:COL[Math.random()*2|0]});
     }
-    if(gun && t-gunSince>300 && t-lastShot>650){
+    if(gun && t-gunSince>300 && t-lastShot>900){
       lastShot=t;
       const len=D(p[5],p[8])||1, dx=(p[8].x-p[5].x)/len, dy=(p[8].y-p[5].y)/len;
       shots.push({x:p[8].x,y:p[8].y,dx,dy,age:0});
       burst(p[8].x,p[8].y,24,9); shake=Math.max(shake,.25); zap();
     }
-    if(gun){ const f=Math.min(1,(t-lastShot)/650); glow(p[8].x,p[8].y,(20+35*f)*u,'#48cfff'); glow(p[8].x,p[8].y,12*u*f,'#ffffff'); }
+    if(gun){ const f=Math.min(1,(t-lastShot)/900); glow(p[8].x,p[8].y,(20+35*f)*u,'#48cfff'); glow(p[8].x,p[8].y,12*u*f,'#ffffff'); }
 
     if(fresh){
       if(last){
@@ -385,7 +393,7 @@ $('go').onclick=async()=>{
     vignette.addColorStop(0,'rgba(0,0,0,0)'); vignette.addColorStop(1,'rgba(0,0,0,.75)');
     $('start').style.display='none';
     $('bottom').style.display='flex';
-    $('msg').textContent='✊➜🖐 Boom  •  🤏 Black hole  •  👉 Fire';
+    $('msg').textContent='✊➜🖐 Boom  •  🤞 Black hole  •  👉 Fire';
     requestAnimationFrame(draw);
   }catch(e){
     $('go').disabled=false;
