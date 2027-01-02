@@ -383,6 +383,10 @@ let ask;
 addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); ask=e; $('install').style.display='block'; });
 $('install').onclick=()=>{ ask?.prompt(); $('install').style.display='none'; };
 
+// WhatsApp/Instagram ke andar wale browser mein camera aksar band hota hai
+if(/Instagram|FBAN|FBAV|Snapchat|Line\/|; wv\)/.test(navigator.userAgent) || !navigator.mediaDevices)
+  $('msg').textContent='⚠️ Ye link Chrome (iPhone: Safari) mein kholo';
+
 $('go').onclick=async()=>{
   $('go').disabled=true;
   $('msg').textContent='Load ho raha hai...';
@@ -392,9 +396,10 @@ $('go').onclick=async()=>{
     v.srcObject=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:720}}});
     await v.play();
     const files=await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
-    tracker=await HandLandmarker.createFromOptions(files,{
-      baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",delegate:'GPU'},
+    const make=delegate=>HandLandmarker.createFromOptions(files,{
+      baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",delegate},
       runningMode:'VIDEO',numHands:1});
+    try{ tracker=await make('GPU'); }catch(e){ tracker=await make('CPU'); }
     // canvas camera ke shape ka, isliye zoom nahi
     const k=Math.min(1,960/Math.max(v.videoWidth,v.videoHeight));
     c.width=Math.round(v.videoWidth*k); c.height=Math.round(v.videoHeight*k);
@@ -406,7 +411,10 @@ $('go').onclick=async()=>{
     requestAnimationFrame(draw);
   }catch(e){
     $('go').disabled=false;
-    $('msg').textContent='Camera ya model load nahi hua: '+e.message;
+    $('msg').textContent=
+      e.name==='NotAllowedError'?'Camera Allow nahi hai. Link Chrome mein kholo aur camera Allow karo':
+      e.name==='NotReadableError'?'Camera kisi aur app mein chal raha hai, use band karo':
+      'Load nahi hua (net check karo): '+e.name+' '+e.message;
   }
 };
 
